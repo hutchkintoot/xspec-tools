@@ -1,0 +1,39 @@
+#!/bin/sh
+# Launcher for the xspec-tools jar: runs XSpec tests (xspec-runner --help), or the XSpec language server
+# (xspec-runner lsp). The command-line zip has its own bin/xspec-runner; this one needs only the one jar.
+#
+# Which jar it runs:
+#   1. $XSPEC_TOOLS_JAR, if set.
+#   2. A jar next to this script (xspec-tools-VERSION-all.jar or xspec-tools.jar).
+#   3. Otherwise the most recently installed of
+#        ~/.local/share/xspec-tools/xspec-tools.jar   (installed by hand)
+#        the jar the Zed extension downloaded         (so Zed users need only this script)
+#      Newest file wins, so a fresh install beats an older download and a Zed update beats an older install.
+data=${XDG_DATA_HOME:-$HOME/.local/share}
+
+if [ -n "${XSPEC_TOOLS_JAR:-}" ]; then
+  jar=$XSPEC_TOOLS_JAR
+else
+  here=$(dirname "$(readlink -f "$0" 2>/dev/null || echo "$0")")
+  jar=
+  for j in "$here"/xspec-tools*-all.jar "$here"/xspec-tools.jar; do
+    [ -f "$j" ] && { jar=$j; break; }
+  done
+  if [ -z "$jar" ]; then
+    newest=
+    for j in "$data/xspec-tools/xspec-tools.jar" \
+             "$data"/zed/extensions/work/xspec/xspec-tools-*.jar \
+             "$HOME"/.var/app/dev.zed.Zed/data/zed/extensions/work/xspec/xspec-tools-*.jar \
+             "$HOME/Library/Application Support/Zed/extensions/work/xspec"/xspec-tools-*.jar; do
+      [ -f "$j" ] || continue
+      if [ -z "$newest" ] || [ "$j" -nt "$newest" ]; then newest=$j; fi
+    done
+    jar=$newest
+  fi
+fi
+
+if [ -z "$jar" ]; then
+  echo "xspec-runner: cannot find xspec-tools.jar. Install it in $data/xspec-tools/, open an XSpec file in Zed with the XSpec extension, or set XSPEC_TOOLS_JAR." >&2
+  exit 2
+fi
+exec "${JAVA:-java}" ${XSPEC_JVM_OPTS:--Xss8m -XX:+UseSerialGC} -jar "$jar" "$@"

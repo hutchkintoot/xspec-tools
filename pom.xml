@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <parent>
+    <groupId>io.github.hutchkintoot</groupId>
+    <artifactId>xspec-runner-parent</artifactId>
+    <version>0.10.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>xspec-tools</artifactId>
+
+  <name>XSpec Tools</name>
+  <description>
+    XSpec for editors: a language server for XSpec files (validation, completion, navigation into the code under
+    test, run results as diagnostics) and the XSpec runner, in one jar. Released on GitHub as
+    xspec-tools-VERSION-all.jar, not on Maven Central.
+  </description>
+
+  <properties>
+    <!-- xslt-tools, which the language server uses for XSLT symbols, is built for Java 21 -->
+    <maven.compiler.release>21</maven.compiler.release>
+    <!-- The version xslt-tools is built and tested with; the runner supports it too -->
+    <lsp.saxon.version>12.9</lsp.saxon.version>
+    <xslt-tools.version>0.2.0</xslt-tools.version>
+    <lsp4j.version>1.0.0</lsp4j.version>
+    <jing.version>20241231</jing.version>
+  </properties>
+
+  <dependencies>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>xspec-runner-cli</artifactId>
+      <version>${project.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>${project.groupId}</groupId>
+      <artifactId>xspec-runner-core</artifactId>
+    </dependency>
+    <!-- Nearer than the Saxon 13 that core brings, so it wins -->
+    <dependency>
+      <groupId>net.sf.saxon</groupId>
+      <artifactId>Saxon-HE</artifactId>
+      <version>${lsp.saxon.version}</version>
+    </dependency>
+    <dependency>
+      <groupId>io.github.hutchkintoot</groupId>
+      <artifactId>xslt-tools</artifactId>
+      <version>${xslt-tools.version}</version>
+      <exclusions>
+        <exclusion>
+          <groupId>org.eclipse.lsp4j</groupId>
+          <artifactId>org.eclipse.lsp4j.debug</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+    <dependency>
+      <groupId>org.eclipse.lsp4j</groupId>
+      <artifactId>org.eclipse.lsp4j</artifactId>
+      <version>${lsp4j.version}</version>
+    </dependency>
+    <!-- RELAX NG validation against XSpec's schema; its Schematron support (and so Saxon 9) is not used -->
+    <dependency>
+      <groupId>org.relaxng</groupId>
+      <artifactId>jing</artifactId>
+      <version>${jing.version}</version>
+      <exclusions>
+        <exclusion>
+          <groupId>net.sf.saxon</groupId>
+          <artifactId>Saxon-HE</artifactId>
+        </exclusion>
+        <exclusion>
+          <groupId>xml-apis</groupId>
+          <artifactId>xml-apis</artifactId>
+        </exclusion>
+      </exclusions>
+    </dependency>
+
+    <dependency>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <systemPropertyVariables>
+            <fixtures>${project.basedir}/../maven-plugin/src/it</fixtures>
+          </systemPropertyVariables>
+        </configuration>
+      </plugin>
+      <!-- target/xspec-tools-<version>-all.jar: java -jar it lsp, or java -jar it [runner options] -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-shade-plugin</artifactId>
+        <version>3.6.2</version>
+        <executions>
+          <execution>
+            <phase>package</phase>
+            <goals>
+              <goal>shade</goal>
+            </goals>
+            <configuration>
+              <shadedArtifactAttached>true</shadedArtifactAttached>
+              <shadedClassifierName>all</shadedClassifierName>
+              <createDependencyReducedPom>false</createDependencyReducedPom>
+              <filters>
+                <filter>
+                  <artifact>*:*</artifact>
+                  <excludes>
+                    <exclude>META-INF/*.SF</exclude>
+                    <exclude>META-INF/*.DSA</exclude>
+                    <exclude>META-INF/*.RSA</exclude>
+                    <exclude>META-INF/MANIFEST.MF</exclude>
+                    <exclude>module-info.class</exclude>
+                    <exclude>META-INF/versions/*/module-info.class</exclude>
+                  </excludes>
+                </filter>
+              </filters>
+              <transformers>
+                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                  <mainClass>io.github.hutchkintoot.xspec.lsp.Main</mainClass>
+                  <manifestEntries>
+                    <Multi-Release>true</Multi-Release>
+                  </manifestEntries>
+                </transformer>
+                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer" />
+              </transformers>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

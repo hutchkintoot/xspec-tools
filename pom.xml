@@ -24,7 +24,7 @@
     <maven.compiler.release>21</maven.compiler.release>
     <!-- The version xslt-tools is built and tested with; the runner supports it too -->
     <lsp.saxon.version>12.9</lsp.saxon.version>
-    <xslt-tools.version>0.2.0</xslt-tools.version>
+    <xslt-tools.version>0.2.1</xslt-tools.version>
     <lsp4j.version>1.0.0</lsp4j.version>
     <jing.version>20241231</jing.version>
   </properties>

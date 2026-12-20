@@ -1,0 +1,68 @@
+name: Release
+
+# Pushing a tag such as v0.12.0 builds and tests that version, then attaches
+# xspec-tools-VERSION-all.jar and its .sha256 to the tag's GitHub release,
+# creating a draft release if there is none yet. The tag must match the
+# version in pom.xml.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+
+      - name: Check the tag matches the pom version
+        run: |
+          version=$(./mvnw -B -q help:evaluate -Dexpression=project.version -DforceStdout)
+          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "Tag $GITHUB_REF_NAME does not match the pom version $version" >&2
+            exit 1
+          fi
+
+      - name: Build and test
+        run: ./mvnw -B verify
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-files
+          path: target/xspec-tools-*-all.jar
+          if-no-files-found: error
+
+  # Release notes are written by hand: an existing release only gets the files attached (replacing those of
+  # the same name), and a missing one is created as a draft to write up and publish.
+  github-release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-files
+
+      - name: Attach the files to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          version="${TAG#v}"
+          jar="xspec-tools-$version-all.jar"
+          sha256sum "$jar" > "$jar.sha256"
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$TAG" "$jar" "$jar.sha256" --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" "$jar" "$jar.sha256" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+              --title "$version" --notes "Draft created by the Release workflow: write the release notes, then publish."
+          fi

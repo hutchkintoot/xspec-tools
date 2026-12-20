@@ -4,46 +4,69 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
-  <parent>
-    <groupId>io.github.hutchkintoot</groupId>
-    <artifactId>xspec-runner-parent</artifactId>
-    <version>0.12.0-SNAPSHOT</version>
-  </parent>
-
+  <groupId>io.github.hutchkintoot</groupId>
   <artifactId>xspec-tools</artifactId>
+  <version>0.12.0-SNAPSHOT</version>
 
   <name>XSpec Tools</name>
   <description>
-    XSpec for editors: a language server for XSpec files (validation, completion, navigation into the code under
-    test, run results as diagnostics) and the XSpec runner, in one jar. Released on GitHub as
-    xspec-tools-VERSION-all.jar, not on Maven Central.
+    A language server for XSpec files: validation, completion, navigation into the code under test, and the
+    results of the last run as diagnostics. Released on GitHub as xspec-tools-VERSION-all.jar.
   </description>
+  <url>https://github.com/hutchkintoot/xspec-tools</url>
+
+  <licenses>
+    <license>
+      <name>MIT License</name>
+      <url>https://opensource.org/licenses/MIT</url>
+    </license>
+  </licenses>
+
+  <developers>
+    <developer>
+      <id>hutchkintoot</id>
+      <name>Johan Mörén</name>
+      <url>https://github.com/hutchkintoot</url>
+    </developer>
+  </developers>
+
+  <scm>
+    <connection>scm:git:https://github.com/hutchkintoot/xspec-tools.git</connection>
+    <developerConnection>scm:git:git@github.com:hutchkintoot/xspec-tools.git</developerConnection>
+    <url>https://github.com/hutchkintoot/xspec-tools</url>
+  </scm>
 
   <properties>
     <!-- xslt-tools, which the language server uses for XSLT symbols, is built for Java 21 -->
     <maven.compiler.release>21</maven.compiler.release>
-    <!-- The version xslt-tools is built and tested with; the runner supports it too -->
-    <lsp.saxon.version>12.9</lsp.saxon.version>
+    <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+
+    <!-- Checks single XSpec files; only the types listed in its package-info are relied on -->
+    <xspec-runner.version>0.11.0</xspec-runner.version>
+    <!-- The XSpec bundled in the jar -->
+    <xspec.version>4.1.2</xspec.version>
+    <!-- The version xslt-tools is built and tested with; xspec-runner-core supports it too -->
+    <saxon.version>12.9</saxon.version>
     <xslt-tools.version>0.2.1</xslt-tools.version>
     <lsp4j.version>1.0.0</lsp4j.version>
     <jing.version>20241231</jing.version>
+    <junit.version>5.11.4</junit.version>
+
+    <!-- Where the XSpec distribution is copied, to be bundled in the jar -->
+    <xspec.bundle.dir>${project.build.directory}/generated-resources/xspec</xspec.bundle.dir>
   </properties>
 
   <dependencies>
     <dependency>
-      <groupId>${project.groupId}</groupId>
-      <artifactId>xspec-runner-cli</artifactId>
-      <version>${project.version}</version>
-    </dependency>
-    <dependency>
-      <groupId>${project.groupId}</groupId>
+      <groupId>io.github.hutchkintoot</groupId>
       <artifactId>xspec-runner-core</artifactId>
+      <version>${xspec-runner.version}</version>
     </dependency>
-    <!-- Nearer than the Saxon 13 that core brings, so it wins -->
+    <!-- Nearer than the Saxon 13 that xspec-runner-core brings, so it wins -->
     <dependency>
       <groupId>net.sf.saxon</groupId>
       <artifactId>Saxon-HE</artifactId>
-      <version>${lsp.saxon.version}</version>
+      <version>${saxon.version}</version>
     </dependency>
     <dependency>
       <groupId>io.github.hutchkintoot</groupId>
@@ -81,12 +104,88 @@
     <dependency>
       <groupId>org.junit.jupiter</groupId>
       <artifactId>junit-jupiter</artifactId>
+      <version>${junit.version}</version>
+      <scope>test</scope>
     </dependency>
   </dependencies>
 
   <build>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+        <filtering>true</filtering>
+      </resource>
+      <resource>
+        <directory>${xspec.bundle.dir}</directory>
+      </resource>
+    </resources>
+
+    <pluginManagement>
+      <plugins>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-compiler-plugin</artifactId>
+          <version>3.13.0</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-surefire-plugin</artifactId>
+          <version>3.5.2</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-jar-plugin</artifactId>
+          <version>3.4.2</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-resources-plugin</artifactId>
+          <version>3.3.1</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-install-plugin</artifactId>
+          <version>3.1.3</version>
+        </plugin>
+        <plugin>
+          <groupId>org.apache.maven.plugins</groupId>
+          <artifactId>maven-clean-plugin</artifactId>
+          <version>3.4.0</version>
+        </plugin>
+      </plugins>
+    </pluginManagement>
+
     <plugins>
-      <!-- target/xspec-tools-<version>-all.jar: java -jar it lsp, or java -jar it [runner options] -->
+      <!-- Bundles the XSpec end-user zip in the jar; the server unpacks it on first use -->
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-dependency-plugin</artifactId>
+        <version>3.11.0</version>
+        <executions>
+          <execution>
+            <id>bundle-xspec</id>
+            <phase>generate-resources</phase>
+            <goals>
+              <goal>copy</goal>
+            </goals>
+            <configuration>
+              <artifactItems>
+                <artifactItem>
+                  <groupId>io.xspec</groupId>
+                  <artifactId>xspec</artifactId>
+                  <version>${xspec.version}</version>
+                  <classifier>enduser-files</classifier>
+                  <type>zip</type>
+                  <outputDirectory>${xspec.bundle.dir}/io/github/hutchkintoot/xspec/lsp</outputDirectory>
+                  <destFileName>xspec.zip</destFileName>
+                </artifactItem>
+              </artifactItems>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+
+      <!-- target/xspec-tools-<version>-all.jar: java -jar it lsp -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-shade-plugin</artifactId>

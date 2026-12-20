@@ -86,15 +86,6 @@
 
   <build>
     <plugins>
-      <plugin>
-        <groupId>org.apache.maven.plugins</groupId>
-        <artifactId>maven-surefire-plugin</artifactId>
-        <configuration>
-          <systemPropertyVariables>
-            <fixtures>${project.basedir}/../maven-plugin/src/it</fixtures>
-          </systemPropertyVariables>
-        </configuration>
-      </plugin>
       <!-- target/xspec-tools-<version>-all.jar: java -jar it lsp, or java -jar it [runner options] -->
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>

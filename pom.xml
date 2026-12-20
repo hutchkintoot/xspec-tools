@@ -6,7 +6,7 @@
 
   <groupId>io.github.hutchkintoot</groupId>
   <artifactId>xspec-tools</artifactId>
-  <version>0.12.0</version>
+  <version>0.13.0-SNAPSHOT</version>
 
   <name>XSpec Tools</name>
   <description>

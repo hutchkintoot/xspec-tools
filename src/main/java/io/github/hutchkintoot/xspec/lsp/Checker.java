@@ -32,9 +32,9 @@ final class Checker {
         this.work = work;
     }
 
-    /** Unpacks the XSpec bundled with the runner into {@code cache} (once per version). */
+    /** Unpacks the XSpec bundled in the jar into {@code cache} (once per version). */
     static XSpecDistribution bundledXSpec(Path cache) throws IOException {
-        URL zip = io.github.hutchkintoot.xspec.runner.cli.Main.class.getResource("xspec.zip");
+        URL zip = Checker.class.getResource("xspec.zip");
         if (zip == null) {
             throw new IOException("The bundled XSpec is missing from the jar");
         }

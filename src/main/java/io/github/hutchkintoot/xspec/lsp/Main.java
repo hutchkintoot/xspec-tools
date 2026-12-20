@@ -6,8 +6,8 @@ import java.io.PrintStream;
 import java.util.Properties;
 
 /**
- * {@code java -jar xspec-tools.jar lsp} starts the XSpec language server on stdin and stdout. Anything else runs
- * the XSpec runner, as {@code xspec-runner} would ({@code --help} lists its options).
+ * {@code java -jar xspec-tools.jar lsp} starts the XSpec language server on stdin and stdout. To run XSpec tests,
+ * use the xspec-runner command or the Maven plugin.
  */
 public final class Main {
 
@@ -22,7 +22,16 @@ public final class Main {
             XSpecLanguageServer.launch(System.in, protocol);
             return;
         }
-        io.github.hutchkintoot.xspec.runner.cli.Main.main(args);
+        if (args.length == 1 && (args[0].equals("-V") || args[0].equals("--version"))) {
+            System.out.println("xspec-tools " + version() + " (XSpec " + xspecVersion() + ")");
+            return;
+        }
+        System.err.println("""
+                Usage: java -jar xspec-tools.jar lsp        start the XSpec language server on stdin and stdout
+                       java -jar xspec-tools.jar --version  print the version
+                To run XSpec tests, use xspec-runner or the Maven plugin: \
+                https://github.com/hutchkintoot/xspec-runner-maven-plugin""");
+        System.exit(2);
     }
 
     private static Properties properties;
@@ -30,8 +39,7 @@ public final class Main {
     private static synchronized Properties properties() {
         if (properties == null) {
             properties = new Properties();
-            try (InputStream in = io.github.hutchkintoot.xspec.runner.cli.Main.class
-                    .getResourceAsStream("cli.properties")) {
+            try (InputStream in = Main.class.getResourceAsStream("xspec-tools.properties")) {
                 if (in != null) {
                     properties.load(in);
                 }

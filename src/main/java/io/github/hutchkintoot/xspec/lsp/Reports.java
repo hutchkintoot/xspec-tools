@@ -7,11 +7,12 @@ import java.nio.file.Path;
 import java.nio.file.SimpleFileVisitor;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.TreeMap;
 import java.util.stream.Stream;
 
 import javax.xml.parsers.DocumentBuilderFactory;
@@ -26,6 +27,9 @@ import org.w3c.dom.Node;
  * <p>
  * Reports are found in {@code xspec-reports/junit} folders below the workspace roots, and read again when they
  * change. Only reports that name their {@code xspec.root} (from runner 0.10.0) can be placed.
+ * <p>
+ * When several folders have a report of the same test file, only the newest counts. That goes by the file that was
+ * run, not the file a failure is in: a scenario file shared by two tests keeps the failures of both.
  */
 final class Reports {
 
@@ -39,9 +43,11 @@ final class Reports {
     private final List<Path> extraDirs = new ArrayList<>();
     private volatile List<Path> dirs = List.of();
     private volatile long scannedAt;
-    /** Per report file: its modification time and results, by the file they are in. */
-    private final Map<Path, Long> stamps = new ConcurrentHashMap<>();
-    private final Map<Path, Map<Path, List<Result>>> byReport = new ConcurrentHashMap<>();
+    /** Per report file: its modification time, and its results by the test file that was run. */
+    private final Map<Path, Long> stamps = new HashMap<>();
+    private final Map<Path, Map<Path, List<Result>>> byReport = new HashMap<>();
+    /** The results that count, by the file they are in. */
+    private volatile Map<Path, List<Result>> current = Map.of();
 
     synchronized void addRoot(Path root) {
         roots.add(root);
@@ -72,7 +78,6 @@ final class Reports {
             dirs = List.copyOf(found);
             scannedAt = System.currentTimeMillis();
         }
-        Set<Path> changed = new java.util.HashSet<>();
         Set<Path> seen = new java.util.HashSet<>();
         for (Path dir : dirs) {
             try (Stream<Path> files = Files.list(dir)) {
@@ -84,33 +89,49 @@ final class Reports {
                         continue;
                     }
                     stamps.put(report, mtime);
-                    Map<Path, List<Result>> results = read(report);
-                    Map<Path, List<Result>> before = byReport.put(report, results);
-                    changed.addAll(results.keySet());
-                    if (before != null) {
-                        changed.addAll(before.keySet());
-                    }
+                    byReport.put(report, read(report));
                 }
             } catch (IOException e) {
                 // the folder went away; its reports are dropped below
             }
         }
-        for (Path gone : new ArrayList<>(byReport.keySet())) {
-            if (!seen.contains(gone)) {
-                changed.addAll(byReport.remove(gone).keySet());
-                stamps.remove(gone);
-            }
-        }
+        byReport.keySet().retainAll(seen);
+        stamps.keySet().retainAll(seen);
+
+        Map<Path, List<Result>> before = current;
+        current = newest();
+        Set<Path> changed = new java.util.HashSet<>(before.keySet());
+        changed.addAll(current.keySet());
+        changed.removeIf(file -> before.getOrDefault(file, List.of()).equals(resultsFor(file)));
         return changed;
+    }
+
+    /** The results of the newest report of each test file, by the file they are in. */
+    private Map<Path, List<Result>> newest() {
+        Map<Path, Path> reportOf = new TreeMap<>();
+        byReport.forEach((report, results) -> {
+            for (Path test : results.keySet()) {
+                reportOf.merge(test, report, (a, b) -> newer(a, b));
+            }
+        });
+        Map<Path, List<Result>> out = new HashMap<>();
+        reportOf.forEach((test, report) -> {
+            for (Result r : byReport.get(report).get(test)) {
+                out.computeIfAbsent(r.file(), k -> new ArrayList<>()).add(r);
+            }
+        });
+        return out;
+    }
+
+    /** The one written last; the path decides between equal times, so that the choice is stable. */
+    private Path newer(Path a, Path b) {
+        int byTime = stamps.get(a).compareTo(stamps.get(b));
+        return (byTime != 0 ? byTime : a.compareTo(b)) >= 0 ? a : b;
     }
 
     /** The failed and erroring test cases written in {@code file}. */
     List<Result> resultsFor(Path file) {
-        List<Result> out = new ArrayList<>();
-        for (Map<Path, List<Result>> results : byReport.values()) {
-            out.addAll(results.getOrDefault(file, List.of()));
-        }
-        return out;
+        return current.getOrDefault(file, List.of());
     }
 
     private static boolean isReport(Path p) {
@@ -146,7 +167,7 @@ final class Reports {
         }
     }
 
-    /** The failed and erroring test cases of one JUnit report, by the file they are in. */
+    /** The failed and erroring test cases of one JUnit report, by the test file that was run. */
     static Map<Path, List<Result>> read(Path report) {
         Map<Path, List<Result>> out = new LinkedHashMap<>();
         Document doc;
@@ -163,8 +184,8 @@ final class Reports {
             if (root == null || suiteFile.isEmpty()) {
                 continue;
             }
-            // Every file a report covers gets an entry, so that a passing run clears the old results.
-            out.computeIfAbsent(root.resolve(suiteFile).normalize(), k -> new ArrayList<>());
+            // A test file that passed gets an entry too, so that it replaces the results of older reports.
+            List<Result> results = out.computeIfAbsent(root.resolve(suiteFile).normalize(), k -> new ArrayList<>());
             for (Element testcase : children(suite, "testcase")) {
                 String file = testcase.getAttribute("file");
                 Path path = root.resolve(file.isEmpty() ? suiteFile : file).normalize();
@@ -176,8 +197,7 @@ final class Reports {
                     }
                     String text = problem.getTextContent() == null ? "" : problem.getTextContent().strip();
                     String message = text.isEmpty() ? problem.getAttribute("message") : text;
-                    out.computeIfAbsent(path, k -> new ArrayList<>())
-                            .add(new Result(path, line, testcase.getAttribute("name"), message, error));
+                    results.add(new Result(path, line, testcase.getAttribute("name"), message, error));
                 }
             }
         }

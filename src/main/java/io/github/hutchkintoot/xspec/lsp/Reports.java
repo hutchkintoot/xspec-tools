@@ -54,9 +54,10 @@ final class Reports {
         scannedAt = 0;
     }
 
-    /** A reports folder given in the settings ({@code junit/} below it is read). */
-    synchronized void addReportsDirectory(Path dir) {
-        extraDirs.add(dir.resolve("junit"));
+    /** The reports folders given in the settings, instead of earlier ones ({@code junit/} below them is read). */
+    synchronized void setReportsDirectories(List<Path> given) {
+        extraDirs.clear();
+        given.forEach(dir -> extraDirs.add(dir.resolve("junit")));
         scannedAt = 0;
     }
 

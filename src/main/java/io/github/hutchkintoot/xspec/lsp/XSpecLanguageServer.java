@@ -66,6 +66,7 @@ import org.eclipse.lsp4j.services.LanguageServer;
 import org.eclipse.lsp4j.services.TextDocumentService;
 import org.eclipse.lsp4j.services.WorkspaceService;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
@@ -118,6 +119,9 @@ public final class XSpecLanguageServer
     private final Set<URI> published = ConcurrentHashMap.newKeySet();
     private volatile int validateDelayMs = 300;
     private volatile boolean loadExtensions;
+    /** The editor extension's warnings about the options, and the ones already shown. */
+    private List<String> warnings = List.of();
+    private List<String> shownWarnings = List.of();
 
     XSpecLanguageServer(Path cache) {
         this.cache = cache;
@@ -141,6 +145,7 @@ public final class XSpecLanguageServer
         }
         features.snippets = snippetSupport(params.getCapabilities());
         applyOptions(params.getInitializationOptions());
+        warnings = warnings(params.getInitializationOptions());
 
         ServerCapabilities caps = new ServerCapabilities();
         TextDocumentSyncOptions sync = new TextDocumentSyncOptions();
@@ -158,6 +163,7 @@ public final class XSpecLanguageServer
 
     @Override
     public void initialized(InitializedParams params) {
+        showWarnings();
         scheduler.execute(this::setUp);
         scheduler.scheduleWithFixedDelay(this::refreshReports, 1, 2, TimeUnit.SECONDS);
     }
@@ -195,14 +201,36 @@ public final class XSpecLanguageServer
             loadExtensions = load;
         }
         if (o.has("reportsDirectories") && o.get("reportsDirectories").isJsonArray()) {
+            List<Path> dirs = new ArrayList<>();
             for (JsonElement e : o.getAsJsonArray("reportsDirectories")) {
                 try {
-                    reports.addReportsDirectory(Path.of(e.getAsString()).toAbsolutePath().normalize());
+                    dirs.add(Path.of(e.getAsString()).toAbsolutePath().normalize());
                 } catch (RuntimeException ignored) {
                     // not a path
                 }
             }
+            reports.setReportsDirectories(dirs);
         }
+    }
+
+    private static List<String> warnings(Object options) {
+        List<String> out = new ArrayList<>();
+        if (options instanceof JsonObject o && o.get("warnings") instanceof JsonArray list) {
+            for (JsonElement e : list) {
+                if (e.isJsonPrimitive()) {
+                    out.add(e.getAsString());
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Shows the warnings once: editors send the same options again after the start and on any change. */
+    private void showWarnings() {
+        if (client != null && !warnings.isEmpty() && !warnings.equals(shownWarnings)) {
+            client.showMessage(new MessageParams(MessageType.Warning, String.join("\n", warnings)));
+        }
+        shownWarnings = warnings;
     }
 
     private static Boolean bool(JsonElement e) {
@@ -291,6 +319,8 @@ public final class XSpecLanguageServer
     public void didChangeConfiguration(DidChangeConfigurationParams params) {
         boolean before = loadExtensions;
         applyOptions(params.getSettings());
+        warnings = warnings(params.getSettings());
+        showWarnings();
         if (before != loadExtensions) {
             for (URI u : ws.openUris()) {
                 scheduler.execute(() -> check(u));

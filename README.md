@@ -30,7 +30,8 @@ The language server, `xspec-ls`, gives for `.xspec` files:
   is opened or saved. Errors in the stylesheet under test show too, on the attribute that names it.
 - **Results of the last run**: failed expectations appear on their `x:expect`. They are read from the JUnit
   reports in `target/xspec-reports/junit` (anywhere below the workspace), whatever ran the tests: `mvn verify`,
-  the command or an editor task. Only reports from XSpec runner 0.10.0 on name their files.
+  the command or an editor task. If several folders have a report of the same test file, the newest counts. Only
+  reports from XSpec runner 0.10.0 on name their files.
 - **Completion and hover** for XSpec's elements and attributes, and for the functions, named templates and modes
   of the stylesheet under test and the helper stylesheets in `x:call/@function`, `x:call/@template` and
   `x:context/@mode`, with their signatures and documentation.

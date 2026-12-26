@@ -49,6 +49,7 @@ Initialization options:
 | `validateDelayMs` | `300` | Wait after a change before validating |
 | `loadExtensions` | `false` | Run the project's Saxon initializers (from the same files) when compiling tests. Off by default, as it runs the project's code as soon as an XSpec file is opened |
 | `reportsDirectories` | | More reports folders to read results from (their `junit/` folder), for `-o` or `reportsDirectory` |
+| `warnings` | | Messages to show the user, for an editor extension that checks its own settings |
 
 The server unpacks the bundled XSpec in `$XDG_CACHE_HOME/xspec-tools` (else `~/.cache/xspec-tools`), and
 compiles tests there.

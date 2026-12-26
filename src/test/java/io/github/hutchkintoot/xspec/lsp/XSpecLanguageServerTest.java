@@ -11,11 +11,13 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import org.eclipse.lsp4j.CompletionItem;
 import org.eclipse.lsp4j.CompletionParams;
 import org.eclipse.lsp4j.DefinitionParams;
 import org.eclipse.lsp4j.Diagnostic;
+import org.eclipse.lsp4j.DidChangeConfigurationParams;
 import org.eclipse.lsp4j.DidChangeTextDocumentParams;
 import org.eclipse.lsp4j.DidOpenTextDocumentParams;
 import org.eclipse.lsp4j.DocumentSymbol;
@@ -39,6 +41,9 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 
 import io.github.hutchkintoot.xspec.runner.RunRequest;
 import io.github.hutchkintoot.xspec.runner.RunLog;
@@ -82,6 +87,7 @@ class XSpecLanguageServerTest {
     String uri;
     XSpecLanguageServer server;
     final Map<String, List<Diagnostic>> diagnostics = new ConcurrentHashMap<>();
+    final List<String> messages = new CopyOnWriteArrayList<>();
 
     @BeforeEach
     void setUp() throws Exception {
@@ -240,6 +246,26 @@ class XSpecLanguageServerTest {
                 diagnostics().toString());
     }
 
+    @Test
+    void warningsOfTheEditorExtensionAreShownOnce() {
+        server.didChangeConfiguration(options("a", "b"));
+        server.didChangeConfiguration(options("a", "b"));
+        assertEquals(List.of("a\nb"), messages);
+
+        // Corrected, then wrong again.
+        server.didChangeConfiguration(options());
+        server.didChangeConfiguration(options("a"));
+        assertEquals(List.of("a\nb", "a"), messages);
+    }
+
+    private static DidChangeConfigurationParams options(String... warnings) {
+        JsonArray list = new JsonArray();
+        List.of(warnings).forEach(list::add);
+        JsonObject options = new JsonObject();
+        options.add("warnings", list);
+        return new DidChangeConfigurationParams(options);
+    }
+
     final class Client implements LanguageClient {
         @Override
         public void telemetryEvent(Object object) {
@@ -252,6 +278,7 @@ class XSpecLanguageServerTest {
 
         @Override
         public void showMessage(MessageParams p) {
+            messages.add(p.getMessage());
         }
 
         @Override

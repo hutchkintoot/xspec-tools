@@ -77,6 +77,17 @@ class ReportsTest {
         assertEquals(List.of("old"), names("a.xspec"));
     }
 
+    @Test
+    void foldersFromTheSettingsReplaceEarlierOnes(@TempDir Path elsewhere) throws Exception {
+        report(elsewhere.resolve("junit"), "a", 1000, failure("a.xspec", "elsewhere"));
+        reports.setReportsDirectories(List.of(elsewhere));
+        reports.refresh();
+        assertEquals(List.of("elsewhere"), names("a.xspec"));
+        reports.setReportsDirectories(List.of());
+        assertTrue(reports.refresh().contains(root.resolve("a.xspec")));
+        assertEquals(List.of(), names("a.xspec"));
+    }
+
     private List<String> names(String file) {
         return reports.resultsFor(root.resolve(file)).stream().map(Reports.Result::name).toList();
     }
